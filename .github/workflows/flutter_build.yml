@@ -94,6 +94,28 @@ jobs:
             Write-Warning "flutter_webrtc not found in pub cache"
           }
 
+      - name: Pre-download libwebrtc and patch CMake
+        run: |
+          $ErrorActionPreference = "SilentlyContinue"
+          $webrtcDir = "windows/flutter/ephemeral/.plugin_symlinks/flutter_webrtc"
+          $thirdParty = "$webrtcDir/third_party"
+          $downloads = "$thirdParty/downloads"
+          New-Item -ItemType Directory -Path $downloads -Force | Out-Null
+          $zipPath = "$downloads/libwebrtc.zip"
+          if (-not (Test-Path $zipPath)) {
+            Write-Host "Downloading libwebrtc.zip..."
+            Invoke-WebRequest -Uri "https://github.com/flutter-webrtc/flutter-webrtc/releases/download/v1.1.0/libwebrtc.zip" -OutFile $zipPath -UseBasicParsing
+          }
+          $cmakeFile = "$thirdParty/CMakeLists.txt"
+          if (Test-Path $cmakeFile) {
+            $content = Get-Content $cmakeFile -Raw
+            if ($content -match "file\(DOWNLOAD") {
+              $content = $content -replace "file\(DOWNLOAD[^\)]+\)", "# file(DOWNLOAD skipped - pre-downloaded)"
+              Set-Content $cmakeFile -Value $content
+            }
+          }
+          Write-Host "libwebrtc pre-downloaded and CMake patched"
+
       - name: Build Windows Release
         run: flutter build windows --release
 
