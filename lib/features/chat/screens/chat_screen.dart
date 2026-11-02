@@ -185,9 +185,24 @@ class _ChatScreenState extends State<ChatScreen> {
       onMessageEdited: (conversationId, messageId, newContent) {
         if (conversationId == widget.friend.id && mounted) {
           setState(() {
-            final messageIndex = _messages.indexWhere((msg) => msg.id == messageId);
+            final messageIndex = _messages.indexWhere((msg) => msg is Message && msg.id == messageId);
             if (messageIndex != -1) {
-              (_messages[messageIndex] as Message).content = newContent;
+              final original = _messages[messageIndex] as Message;
+              _messages[messageIndex] = Message(
+                id: original.id,
+                senderId: original.senderId,
+                receiverId: original.receiverId,
+                content: newContent,
+                timestamp: original.timestamp,
+                read: original.read,
+                edited: true,
+                editedAt: DateTime.now(),
+                replyToId: original.replyToId,
+                replyToContent: original.replyToContent,
+                replyToSenderId: original.replyToSenderId,
+                replyToSenderName: original.replyToSenderName,
+                replyToType: original.replyToType,
+              );
             }
           });
         }
@@ -221,14 +236,20 @@ class _ChatScreenState extends State<ChatScreen> {
       final index = _messages.indexWhere((msg) => msg is Message && msg.id == messageId);
       if (index != -1) {
         setState(() {
+          final original = _messages[index] as Message;
           final updatedMessage = Message(
             id: messageId,
-            senderId: _editingMessage!.senderId,
-            receiverId: _editingMessage!.receiverId,
+            senderId: original.senderId,
+            receiverId: original.receiverId,
             content: newContent,
-            timestamp: _editingMessage!.timestamp,
+            timestamp: original.timestamp,
             edited: true,
             editedAt: DateTime.now(),
+            replyToId: original.replyToId,
+            replyToContent: original.replyToContent,
+            replyToSenderId: original.replyToSenderId,
+            replyToSenderName: original.replyToSenderName,
+            replyToType: original.replyToType,
           );
           _messages[index] = updatedMessage;
           _editingMessage = null;
@@ -239,12 +260,40 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
 
+    String? replyToId;
+    String? replyToContent;
+    String? replyToSenderId;
+    String? replyToSenderName;
+    String? replyToType;
+    if (_replyingTo != null) {
+      if (_replyingTo is Message) {
+        final r = _replyingTo as Message;
+        replyToId = r.id;
+        replyToContent = r.content;
+        replyToSenderId = r.senderId;
+        replyToSenderName = r.senderId == _currentUser.id ? _currentUser.username : widget.friend.username;
+        replyToType = 'text';
+      } else if (_replyingTo is FileMessage) {
+        final r = _replyingTo as FileMessage;
+        replyToId = r.id;
+        replyToContent = r.fileName;
+        replyToSenderId = r.senderId;
+        replyToSenderName = r.senderId == _currentUser.id ? _currentUser.username : widget.friend.username;
+        replyToType = r.fileType == 'image' ? 'image' : 'file';
+      }
+    }
+
     final message = Message(
       id: const Uuid().v4(),
       senderId: _currentUser.id,
       receiverId: widget.friend.id,
       content: content,
       timestamp: DateTime.now(),
+      replyToId: replyToId,
+      replyToContent: replyToContent,
+      replyToSenderId: replyToSenderId,
+      replyToSenderName: replyToSenderName,
+      replyToType: replyToType,
     );
     _networkService.sendMessage(message);
     _messageController.clear();
@@ -529,6 +578,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final bottomLeft = isMe ? const Radius.circular(16) : (isLastInGroup ? const Radius.circular(16) : const Radius.circular(4));
     final bottomRight = isMe ? (isLastInGroup ? const Radius.circular(16) : const Radius.circular(4)) : const Radius.circular(16);
 
+    final hasReply = message.replyToId != null && message.replyToContent != null;
+
     return Dismissible(
       key: Key(message.id),
       direction: DismissDirection.startToEnd,
@@ -581,6 +632,43 @@ class _ChatScreenState extends State<ChatScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (hasReply)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.18),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border(
+                        left: BorderSide(
+                          color: isMe ? const Color(0xFF25D366) : Colors.white70,
+                          width: 3,
+                        ),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          message.replyToSenderId == _currentUser.id ? 'أنت' : (message.replyToSenderName ?? widget.friend.username),
+                          style: TextStyle(
+                            color: isMe ? const Color(0xFF25D366) : const Color(0xFF53BDEB),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          message.replyToType == 'image' ? '📷 صورة' : (message.replyToType == 'file' ? '📎 ملف' : (message.replyToContent ?? '')),
+                          style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 11),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
                 Text(
                   message.content,
                   style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.4),

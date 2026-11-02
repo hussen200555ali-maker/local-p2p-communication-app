@@ -35,7 +35,7 @@ class DatabaseService {
     final path = join(dbPath, 'local_social.db');
     return await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -49,7 +49,7 @@ class DatabaseService {
     return await ffi.databaseFactoryFfi.openDatabase(
       path,
       options: ffi.OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onCreate: (db, version) => _onCreate(db, version),
         onUpgrade: (db, oldVersion, newVersion) => _onUpgrade(db, oldVersion, newVersion),
       ),
@@ -73,7 +73,12 @@ class DatabaseService {
         timestamp TEXT NOT NULL,
         isRead INTEGER NOT NULL DEFAULT 0,
         edited INTEGER NOT NULL DEFAULT 0,
-        editedAt TEXT
+        editedAt TEXT,
+        replyToId TEXT,
+        replyToContent TEXT,
+        replyToSenderId TEXT,
+        replyToSenderName TEXT,
+        replyToType TEXT
       )
     ''');
 
@@ -83,6 +88,23 @@ class DatabaseService {
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await _createPendingMessagesTable(db);
+    }
+    if (oldVersion < 3) {
+      try {
+        await db.execute('ALTER TABLE messages ADD COLUMN replyToId TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE messages ADD COLUMN replyToContent TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE messages ADD COLUMN replyToSenderId TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE messages ADD COLUMN replyToSenderName TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE messages ADD COLUMN replyToType TEXT');
+      } catch (_) {}
     }
   }
 
@@ -139,7 +161,7 @@ class DatabaseService {
   Future<List<Message>> getMessagesForUser(String userId, String friendId) async {
     final db = await database;
     final maps = await db.rawQuery(
-      'SELECT id, senderId, receiverId, content, timestamp, isRead as "read", edited, editedAt FROM messages WHERE (senderId = ? AND receiverId = ?) OR (senderId = ? AND receiverId = ?) ORDER BY timestamp ASC',
+      'SELECT id, senderId, receiverId, content, timestamp, isRead as "read", edited, editedAt, replyToId, replyToContent, replyToSenderId, replyToSenderName, replyToType FROM messages WHERE (senderId = ? AND receiverId = ?) OR (senderId = ? AND receiverId = ?) ORDER BY timestamp ASC',
       [userId, friendId, friendId, userId],
     );
     return maps.map((json) => Message.fromJson(json)).toList();
@@ -246,7 +268,7 @@ class DatabaseService {
   Future<List<Message>> getAllMessages() async {
     final db = await database;
     final maps = await db.rawQuery(
-      'SELECT id, senderId, receiverId, content, timestamp, isRead as "read", edited, editedAt FROM messages ORDER BY timestamp ASC',
+      'SELECT id, senderId, receiverId, content, timestamp, isRead as "read", edited, editedAt, replyToId, replyToContent, replyToSenderId, replyToSenderName, replyToType FROM messages ORDER BY timestamp ASC',
     );
     return maps.map((json) => Message.fromJson(json)).toList();
   }

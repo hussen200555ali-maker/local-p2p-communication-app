@@ -1128,35 +1128,93 @@ class LocalNetworkService {
         final type = data['type'];
 
         if (type == 'DELETE_MESSAGE') {
-          final String conversationId = data['conversationId'];
+          String conversationId = data['conversationId'] ?? data['senderId'] ?? '';
           final String messageId = data['messageId'];
+          final senderId = data['senderId'];
 
-          _allMessages[conversationId]?.removeWhere((msg) => msg.id == messageId);
-          _fileMessages[conversationId]?.removeWhere((msg) => msg.id == messageId);
+          if (_currentUser != null && senderId != null && conversationId == senderId) {
+            conversationId = senderId;
+          }
+          if (conversationId.isEmpty && _currentUser != null && senderId != null) {
+            conversationId = senderId;
+          }
 
-          _saveAllMessages();
-          _saveFileMessages();
+          if (_allMessages[conversationId]?.any((m) => m.id == messageId) == true ||
+              _fileMessages[conversationId]?.any((m) => m.id == messageId) == true) {
+            _allMessages[conversationId]?.removeWhere((msg) => msg.id == messageId);
+            _fileMessages[conversationId]?.removeWhere((msg) => msg.id == messageId);
 
-          onMessageDeleted?.call(conversationId, messageId);
+            _saveAllMessages();
+            _saveFileMessages();
+
+            onMessageDeleted?.call(conversationId, messageId);
+          } else if (_currentUser != null) {
+            for (final entry in _allMessages.entries) {
+              if (entry.value.any((m) => m.id == messageId)) {
+                _allMessages[entry.key]?.removeWhere((msg) => msg.id == messageId);
+                _saveAllMessages();
+                onMessageDeleted?.call(entry.key, messageId);
+                break;
+              }
+            }
+            for (final entry in _fileMessages.entries) {
+              if (entry.value.any((m) => m.id == messageId)) {
+                _fileMessages[entry.key]?.removeWhere((msg) => msg.id == messageId);
+                _saveFileMessages();
+                onMessageDeleted?.call(entry.key, messageId);
+                break;
+              }
+            }
+          }
         } else if (type == 'EDIT_MESSAGE') {
-          final String conversationId = data['conversationId'];
+          String conversationId = data['conversationId'] ?? data['senderId'] ?? '';
           final String messageId = data['messageId'];
           final String newContent = EncryptionService().decryptText(data['newContent']);
+          final senderId = data['senderId'];
 
-          final messageIndex = _allMessages[conversationId]?.indexWhere((msg) => msg.id == messageId);
-          if (messageIndex != null && messageIndex != -1) {
-            final originalMessage = _allMessages[conversationId]![messageIndex];
-            _allMessages[conversationId]![messageIndex] = Message(
-              id: originalMessage.id,
-              senderId: originalMessage.senderId,
-              receiverId: originalMessage.receiverId,
-              content: newContent,
-              timestamp: originalMessage.timestamp,
-              edited: true,
-              editedAt: DateTime.now(),
-            );
-            _saveAllMessages();
-            onMessageEdited?.call(conversationId, messageId, newContent);
+          if (conversationId.isEmpty && senderId != null) {
+            conversationId = senderId;
+          }
+
+          void applyEdit(String convId) {
+            final messageIndex = _allMessages[convId]?.indexWhere((msg) => msg.id == messageId);
+            if (messageIndex != null && messageIndex != -1) {
+              final originalMessage = _allMessages[convId]![messageIndex];
+              _allMessages[convId]![messageIndex] = Message(
+                id: originalMessage.id,
+                senderId: originalMessage.senderId,
+                receiverId: originalMessage.receiverId,
+                content: newContent,
+                timestamp: originalMessage.timestamp,
+                read: originalMessage.read,
+                edited: true,
+                editedAt: DateTime.now(),
+                replyToId: originalMessage.replyToId,
+                replyToContent: originalMessage.replyToContent,
+                replyToSenderId: originalMessage.replyToSenderId,
+                replyToSenderName: originalMessage.replyToSenderName,
+                replyToType: originalMessage.replyToType,
+              );
+              _saveAllMessages();
+              _dbService.updateMessageContent(messageId, newContent);
+              onMessageEdited?.call(convId, messageId, newContent);
+            }
+          }
+
+          if (_allMessages.containsKey(conversationId)) {
+            applyEdit(conversationId);
+          } else if (_currentUser != null) {
+            bool applied = false;
+            for (final entry in _allMessages.entries) {
+              if (entry.value.any((m) => m.id == messageId)) {
+                applyEdit(entry.key);
+                applied = true;
+                break;
+              }
+            }
+            if (!applied && senderId != null) {
+              applyEdit(senderId);
+            }
           }
         }
       } else if (message.startsWith('DISCOVER_TCP:')) {
@@ -1833,8 +1891,14 @@ class LocalNetworkService {
         receiverId: originalMessage.receiverId,
         content: newContent,
         timestamp: originalMessage.timestamp,
+        read: originalMessage.read,
         edited: true,
         editedAt: DateTime.now(),
+        replyToId: originalMessage.replyToId,
+        replyToContent: originalMessage.replyToContent,
+        replyToSenderId: originalMessage.replyToSenderId,
+        replyToSenderName: originalMessage.replyToSenderName,
+        replyToType: originalMessage.replyToType,
       );
       _saveAllMessages();
     }
@@ -1845,9 +1909,10 @@ class LocalNetworkService {
 
     final editInfo = {
       'type': 'EDIT_MESSAGE',
-      'conversationId': _currentUser!.id,
+      'conversationId': conversationId,
       'messageId': messageId,
       'newContent': EncryptionService().encryptText(newContent),
+      'senderId': _currentUser!.id,
     };
     _sendToUser(conversationId, 'MSG_UPDATE:${jsonEncode(editInfo)}');
   }
@@ -1866,7 +1931,7 @@ class LocalNetworkService {
 
     final deleteInfo = {
       'type': 'DELETE_MESSAGE',
-      'conversationId': _currentUser!.id,
+      'conversationId': conversationId,
       'messageId': messageId,
       'senderId': _currentUser!.id,
     };
