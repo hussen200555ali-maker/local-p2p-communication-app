@@ -1,4 +1,13 @@
-# STATUS.md — تتبع التقدم
+﻿# STATUS.md — تتبع التقدم
+
+## Phase 0 (Resume): Restore & Sync (2026-06-23)
+- Restored 147 locally deleted files via `git restore .` (no commit of deletions).
+- `flutter pub get`: failed (Windows Developer Mode/symlink required); deps were partially fetched but tool side-effects were reverted.
+- `flutter analyze`: 0 errors, 62 issues (8 warnings, 54 infos) — no code errors.
+- `flutter build apk --debug`: BLOCKED by environment (Java 25.0.4 at Android Studio JBR is incompatible with project Gradle 8.14.3; Flutter on this machine requires newer Gradle/AGP, but upgrading project Gradle/AGP cascades). Project files reverted to original.
+- Pushed 3 local commits to GitHub: `6741cfe..5489228 master -> origin/master` (origin/master now matches local HEAD).
+- Remaining for Phase 0: verify clean Android debug build on a machine/JDK compatible with project Gradle 8.14.3 (or do a controlled Gradle/AGP migration).
+
 
 ## المرحلة 13: إصلاح المكالمات — أذونات + مسار البدء + تحصين PeerConnection (21 أكتوبر 2026)
 
